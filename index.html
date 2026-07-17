@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>砲塔大戰骷髏 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; background: #000; }
+  #game { position: absolute; inset: 0; }
+  canvas { display: block; }
+
+  /* ===== 頂部列 ===== */
+  #topbar {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch; gap: 8px; z-index: 10;
+    flex-wrap: wrap; justify-content: center; max-width: 97vw;
+  }
+  #sunbox {
+    background: rgba(60,40,10,.85); border: 3px solid #8a6a2f; border-radius: 12px;
+    color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 4px 14px; min-width: 86px;
+  }
+  #sunbox .icon { font-size: 26px; line-height: 1; filter: drop-shadow(0 0 6px #ffd700); }
+  #suncount { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  #packets { display: flex; gap: 6px; }
+  .packet {
+    position: relative; width: 72px; background: linear-gradient(#7a5a2a, #5d431d);
+    border: 3px solid #3d2c12; border-radius: 10px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 4px 2px; color: #fff; transition: transform .08s;
+  }
+  .packet:hover { transform: translateY(-2px); }
+  .packet .emoji { font-size: 30px; line-height: 1.1; pointer-events: none; }
+  .packet .cost { font-size: 13px; font-weight: 700; color: #ffe98a; pointer-events: none; }
+  .packet.selected { outline: 3px solid #7CFC00; outline-offset: 1px; background: linear-gradient(#8f6c34, #6d5024); }
+  .packet.disabled { filter: grayscale(.85) brightness(.6); cursor: not-allowed; }
+  .packet.locked { filter: grayscale(1) brightness(.55); cursor: not-allowed; }
+  .packet .lockov {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px;
+    background: rgba(0,0,0,.5); border-radius: 7px; pointer-events: none;
+    font-size: 13px; font-weight: 700; color: #ffe98a;
+  }
+  .packet .cd {
+    position: absolute; left: 0; bottom: 0; width: 100%; height: 0%;
+    background: rgba(0,0,0,.65); border-radius: 0 0 7px 7px; pointer-events: none;
+  }
+  #shovel, #mute, #pausebtn {
+    width: 58px; background: rgba(60,40,10,.85); border: 3px solid #8a6a2f; border-radius: 12px;
+    font-size: 26px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  #shovel.selected { outline: 3px solid #ff5555; }
+
+  /* ===== 進度條 ===== */
+  #progresswrap {
+    position: absolute; bottom: 14px; right: 18px; width: 260px; z-index: 10;
+  }
+  #progressbar {
+    height: 16px; background: rgba(0,0,0,.55); border: 2px solid #7a5a2a; border-radius: 9px; overflow: hidden;
+  }
+  #progressfill { height: 100%; width: 0%; background: linear-gradient(90deg,#5aa03f,#8bd34e); transition: width .4s; }
+  #progresslabel { color: #fff; font-size: 12px; text-align: right; margin-top: 3px; text-shadow: 0 1px 2px #000; }
+
+  #levellabel {
+    position: absolute; bottom: 14px; left: 18px; color: #fff; font-size: 15px; font-weight: 700;
+    text-shadow: 0 1px 3px #000; z-index: 10;
+  }
+
+  /* ===== 中央訊息 ===== */
+  #banner {
+    position: absolute; top: 34%; left: 50%; transform: translate(-50%,-50%) scale(.6);
+    font-size: 52px; font-weight: 900; color: #c62828; -webkit-text-stroke: 2px #fff;
+    text-shadow: 0 4px 12px rgba(0,0,0,.6); opacity: 0; pointer-events: none; z-index: 20;
+    white-space: nowrap; transition: opacity .3s, transform .3s;
+  }
+  #banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+
+  /* ===== 全螢幕面板 ===== */
+  .screen {
+    position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px;
+    background: rgba(0,0,0,.55); backdrop-filter: blur(3px); color: #fff; text-align: center;
+  }
+  .screen h1 { font-size: 50px; text-shadow: 0 4px 10px #000; }
+  .screen p { font-size: 17px; line-height: 1.8; color: #eee; max-width: 560px; }
+  .screen button {
+    font-size: 22px; font-weight: 700; padding: 12px 44px; border-radius: 14px; cursor: pointer;
+    border: 3px solid #2e5d1a; background: linear-gradient(#8bd34e,#5aa03f); color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.4); font-family: inherit;
+  }
+  .screen button:hover { filter: brightness(1.1); }
+  .screen button.secondary {
+    font-size: 16px; padding: 8px 26px; border-color: #555; background: linear-gradient(#777, #555);
+  }
+  .hidden { display: none !important; }
+  #losescreen h1 { color: #ff6b6b; }
+  #winscreen h1 { color: #ffe98a; }
+
+  /* ===== 難度選單 ===== */
+  #diffrow { display: flex; gap: 14px; }
+  .diffbtn {
+    width: 190px; padding: 14px 10px !important; border-radius: 16px !important;
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .diffbtn .big { font-size: 30px; line-height: 1; }
+  .diffbtn .name { font-size: 22px; font-weight: 800; }
+  .diffbtn .desc { font-size: 13px; font-weight: 400; opacity: .92; line-height: 1.5; }
+  #diff-easy   { border-color: #2e5d1a; background: linear-gradient(#8bd34e,#5aa03f); }
+  #diff-normal { border-color: #7a5a13; background: linear-gradient(#f0b13c,#c98a1e); }
+  #diff-hard   { border-color: #6e1f1f; background: linear-gradient(#e05555,#b03030); }
+  #loadstatus { font-size: 15px; color: #ffe98a; }
+
+  /* ===== 排行榜 ===== */
+  .scoreline { font-size: 20px; font-weight: 700; color: #ffe98a; }
+  #boardnamerow { font-size: 16px; }
+  #playername {
+    font-size: 16px; font-family: inherit; padding: 6px 10px; width: 160px;
+    border-radius: 8px; border: 2px solid #8a6a2f; background: rgba(0,0,0,.4); color: #fff;
+  }
+  #boardwrap {
+    max-height: 46vh; overflow-y: auto; background: rgba(0,0,0,.35);
+    border: 2px solid #8a6a2f; border-radius: 12px; padding: 8px 14px;
+  }
+  #boardtable { border-collapse: collapse; font-size: 16px; }
+  #boardtable th { color: #ffe98a; font-size: 14px; font-weight: 700; padding: 6px 14px; border-bottom: 1px solid #8a6a2f; }
+  #boardtable td { padding: 7px 14px; text-align: center; }
+  #boardtable td.empty { padding: 18px 30px; color: #ddd; }
+  #boardtable tr.me td { color: #7CFC00; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="topbar" class="hidden">
+  <div id="sunbox"><span class="icon">☀️</span><span id="suncount">150</span></div>
+  <div id="packets"></div>
+  <div id="shovel" title="鏟子：移除砲塔">🪏</div>
+  <div id="pausebtn" title="暫停（Esc / P / 空白鍵）">⏸️</div>
+  <div id="mute" title="音效開關">🔊</div>
+</div>
+
+<div id="pausescreen" class="screen hidden">
+  <h1>⏸ 暫停中</h1>
+  <p id="pausestats" class="scoreline"></p>
+  <p>怪物跟砲塔都凍結了，喘口氣再回來。<br>（Esc / P / 空白鍵 也可以切換暫停）</p>
+  <button id="resumebtn">▶ 繼續</button>
+  <button id="pausemenubtn" class="secondary">回主選單</button>
+</div>
+
+<div id="progresswrap" class="hidden">
+  <div id="progressbar"><div id="progressfill"></div></div>
+  <div id="progresslabel">關卡進度</div>
+</div>
+<div id="levellabel" class="hidden"></div>
+
+<div id="banner"></div>
+
+<div id="startscreen" class="screen">
+  <h1>🏹 砲塔大戰骷髏 3D 💀</h1>
+  <p>
+    點擊上方卡片選砲塔，再點草地蓋下去。<br>
+    點擊掉落的 ☀️ 能量來累積資源，水晶塔會自己生產能量。<br>
+    別讓骷髏大軍走進你家！每排有一台除草機當最後防線。<br>
+    每 5 關解鎖一種新武器，但也會有新怪物加入戰場…
+  </p>
+  <p id="loadstatus">3D 模型載入中…</p>
+  <button id="continuebtn" class="hidden">▶ 繼續</button>
+  <div id="diffrow" class="hidden">
+    <button class="diffbtn" id="diff-easy"><span class="big">🌱</span><span class="name">簡單</span><span class="desc">怪物少、來得慢<br>能量給好給滿</span></button>
+    <button class="diffbtn" id="diff-normal"><span class="big">⚔️</span><span class="name">普通</span><span class="desc">標準體驗<br>經典節奏</span></button>
+    <button class="diffbtn" id="diff-hard"><span class="big">💀</span><span class="name">困難</span><span class="desc">又多又快<br>給高手挑戰</span></button>
+  </div>
+  <button id="boardbtn" class="secondary">🏆 排行榜</button>
+</div>
+
+<div id="boardscreen" class="screen hidden">
+  <h1>🏆 排行榜</h1>
+  <div id="boardnamerow">顯示名稱：<input id="playername" maxlength="12"></div>
+  <div id="boardwrap"><table id="boardtable"></table></div>
+  <button id="boardclosebtn">關閉</button>
+  <button id="boardclearbtn" class="secondary">清空紀錄</button>
+</div>
+
+<div id="winscreen" class="screen hidden">
+  <h1>🏆 過關！</h1>
+  <p id="wintext"></p>
+  <button id="nextbtn">下一關</button>
+  <button id="winmenubtn" class="secondary">回主選單</button>
+</div>
+
+<div id="losescreen" class="screen hidden">
+  <h1>💀 骷髏闖進你家了…</h1>
+  <p id="losescore" class="scoreline"></p>
+  <p>防線被突破了，再來一次！</p>
+  <button id="retrybtn">重新挑戰</button>
+  <button id="losemenubtn" class="secondary">回主選單</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
