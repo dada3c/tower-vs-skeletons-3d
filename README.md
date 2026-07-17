@@ -2,7 +2,14 @@
 
 《植物大戰殭屍》玩法的 3D 網頁遊戲，用免費 CC0 圖庫模型（KayKit 骷髏 + Kenney 砲塔）重新打造的「砲塔 vs 怪物」版本。2026-07-11 初版（程序化建模）、2026-07-12 改版（圖庫模型 + 難度選單）。
 
-## 怎麼玩
+## 直接玩（已部署）
+
+🎮 **線上版：https://dada3c.github.io/tower-vs-skeletons-3d/**（GitHub Pages，push 到 main 會自動重新部署）
+📦 原始碼：https://github.com/dada3c/tower-vs-skeletons-3d
+
+## 本機玩
+
+雙擊專案裡的「砲塔大戰骷髏3D.command」（桌面也有一份），或手動：
 
 ```bash
 cd ~/dadaAI/Developer/playground/2026-07-11_pvz-3d
