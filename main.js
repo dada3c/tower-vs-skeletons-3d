@@ -466,18 +466,28 @@ async function fetchBoard() {
   cacheBoard(data.entries);
   return boardCache;
 }
-// 把目前這次 run 上傳排行榜（同一 run 重複提交會更新同一筆）；回傳名次或 null
-async function submitRun() {
-  if (!runId || runScore <= 0) return null;
+function setName(raw) {
+  const name = String(raw).trim().slice(0, 12) || '無名英雄';
+  try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ignore */ }
+  return name;
+}
+let lastRunSnapshot = null; // 最近一次上傳過的 run 資料 — 結算畫面改名後重送同一筆用
+async function postScore(snap) {
   const r = await fetch(BOARD_API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: String(runId), name: getName(), score: runScore, level, diff: diffKey }),
+    body: JSON.stringify({ id: snap.id, name: getName(), score: snap.score, level: snap.level, diff: snap.diff }),
   });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const data = await r.json();
   cacheBoard(data.entries);
   return data.rank || null;
+}
+// 把目前這次 run 上傳排行榜（同一 run 重複提交會更新同一筆）；回傳名次或 null
+async function submitRun() {
+  if (!runId || runScore <= 0) return null;
+  lastRunSnapshot = { id: String(runId), score: runScore, level, diff: diffKey };
+  return postScore(lastRunSnapshot);
 }
 function boardRowsHtml(entries, myId) {
   const medal = ['🥇', '🥈', '🥉'];
@@ -748,20 +758,29 @@ document.getElementById('boardbtn').addEventListener('click', () => {
 });
 document.getElementById('boardclosebtn').addEventListener('click', () => boardScreen.classList.add('hidden'));
 document.getElementById('playername').addEventListener('change', (e) => {
-  const name = e.target.value.trim().slice(0, 12) || '無名英雄';
-  e.target.value = name;
-  try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* ignore */ }
+  e.target.value = setName(e.target.value);
 });
+let winBaseText = '', loseBaseText = '';
+function showWinRank(rank) {
+  if (state !== 'win' || !rank) return;
+  ui.wintext.textContent = `${winBaseText}（🌐 全球第 ${rank} 名）。下一關怪物會更多、更硬！`;
+}
+function showLoseRank(rank) {
+  document.getElementById('losescore').textContent =
+    `${loseBaseText}${rank ? `　🌐 全球第 ${rank} 名！` : '（未進前百）'}`;
+}
+
 function winLevel() {
   state = 'win';
   stopMusic();
   sfx.win();
   addScore(100 * level * DIFF_MULT[diffKey]); // 過關獎勵
-  const base = `第 ${level} 關（${diff().label}）防守成功！骷髏一隻都沒進門。` +
+  winBaseText = `第 ${level} 關（${diff().label}）防守成功！骷髏一隻都沒進門。` +
     `目前累積 ⭐ ${runScore.toLocaleString()} 分`;
-  ui.wintext.textContent = `${base}。下一關怪物會更多、更硬！`;
+  ui.wintext.textContent = `${winBaseText}。下一關怪物會更多、更硬！`;
+  document.getElementById('winname').value = getName();
   submitRun()
-    .then(rank => { if (state === 'win' && rank) ui.wintext.textContent = `${base}（🌐 全球第 ${rank} 名）。下一關怪物會更多、更硬！`; })
+    .then(showWinRank)
     .catch(() => { /* 離線就先不顯示名次，分數已存在本機進度裡 */ });
   ui.win.classList.remove('hidden');
 }
@@ -771,20 +790,40 @@ function loseGame() {
   stopMusic();
   sfx.lose();
   const el = document.getElementById('losescore');
-  const scoreText = `本次得分 ⭐ ${runScore.toLocaleString()}`;
+  loseBaseText = `本次得分 ⭐ ${runScore.toLocaleString()}`;
+  document.getElementById('losename').value = getName();
   if (runScore > 0) {
-    el.textContent = `${scoreText}　🌐 上傳排行榜中…`;
+    el.textContent = `${loseBaseText}　🌐 上傳排行榜中…`;
     submitRun()
-      .then(rank => { el.textContent = `${scoreText}${rank ? `　🌐 全球第 ${rank} 名！` : '（未進前百）'}`; })
-      .catch(() => { el.textContent = `${scoreText}（離線中，這次成績沒能上傳）`; });
+      .then(showLoseRank)
+      .catch(() => { el.textContent = `${loseBaseText}（離線中，這次成績沒能上傳）`; });
   } else {
     el.textContent = '';
   }
   // run 結束：存檔分數歸零，「繼續」或「重新挑戰」都從新 run 開始
+  // （lastRunSnapshot 留著，讓玩家在結算畫面改名還能更新榜上這筆）
   runId = null;
   try { localStorage.setItem('pvz3d_save', JSON.stringify({ diff: diffKey, level })); } catch (e) { /* ignore */ }
   ui.lose.classList.remove('hidden');
 }
+
+// 結算畫面的「榜上名稱」輸入框：改名 → 重送同一筆成績（API 依 run id 覆蓋）
+function wireNameRow(inputId, btnId, onRank) {
+  const input = document.getElementById(inputId);
+  const btn = document.getElementById(btnId);
+  const apply = () => {
+    input.value = setName(input.value);
+    if (!lastRunSnapshot) { btn.textContent = '已儲存 ✓'; setTimeout(() => { btn.textContent = '更新名稱'; }, 1500); return; }
+    btn.textContent = '更新中…';
+    postScore(lastRunSnapshot)
+      .then(rank => { btn.textContent = '已更新 ✓'; onRank(rank); setTimeout(() => { btn.textContent = '更新名稱'; }, 1500); })
+      .catch(() => { btn.textContent = '離線，沒更新到'; setTimeout(() => { btn.textContent = '更新名稱'; }, 2000); });
+  };
+  btn.addEventListener('click', apply);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
+}
+wireNameRow('winname', 'winnamebtn', showWinRank);
+wireNameRow('losename', 'losenamebtn', showLoseRank);
 
 // ---------- 生成 ----------
 function spawnZombie(kind, row) {

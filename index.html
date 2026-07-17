@@ -114,6 +114,15 @@
   /* ===== 排行榜 ===== */
   .scoreline { font-size: 20px; font-weight: 700; color: #ffe98a; }
   .boardnote { font-size: 14px !important; color: #ccc !important; margin-top: -8px; }
+  .namerow { display: flex; gap: 8px; align-items: center; font-size: 16px; }
+  .namerow input {
+    font-size: 16px; font-family: inherit; padding: 6px 10px; width: 150px;
+    border-radius: 8px; border: 2px solid #8a6a2f; background: rgba(0,0,0,.4); color: #fff;
+  }
+  .namerow button {
+    font-size: 14px !important; font-weight: 700; padding: 7px 14px !important; border-radius: 8px !important;
+    border: 2px solid #7a5a13 !important; background: linear-gradient(#f0b13c,#c98a1e) !important;
+  }
   #boardnamerow { font-size: 16px; }
   #playername {
     font-size: 16px; font-family: inherit; padding: 6px 10px; width: 160px;
@@ -186,6 +195,7 @@
 <div id="winscreen" class="screen hidden">
   <h1>🏆 過關！</h1>
   <p id="wintext"></p>
+  <div class="namerow">榜上名稱：<input id="winname" maxlength="12"><button id="winnamebtn">更新名稱</button></div>
   <button id="nextbtn">下一關</button>
   <button id="winmenubtn" class="secondary">回主選單</button>
 </div>
@@ -193,6 +203,7 @@
 <div id="losescreen" class="screen hidden">
   <h1>💀 骷髏闖進你家了…</h1>
   <p id="losescore" class="scoreline"></p>
+  <div class="namerow">榜上名稱：<input id="losename" maxlength="12"><button id="losenamebtn">更新名稱</button></div>
   <p>防線被突破了，再來一次！</p>
   <button id="retrybtn">重新挑戰</button>
   <button id="losemenubtn" class="secondary">回主選單</button>
