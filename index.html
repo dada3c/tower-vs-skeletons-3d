@@ -113,6 +113,7 @@
 
   /* ===== 排行榜 ===== */
   .scoreline { font-size: 20px; font-weight: 700; color: #ffe98a; }
+  .boardnote { font-size: 14px !important; color: #ccc !important; margin-top: -8px; }
   #boardnamerow { font-size: 16px; }
   #playername {
     font-size: 16px; font-family: inherit; padding: 6px 10px; width: 160px;
@@ -175,11 +176,11 @@
 </div>
 
 <div id="boardscreen" class="screen hidden">
-  <h1>🏆 排行榜</h1>
+  <h1>🏆 全球排行榜</h1>
+  <p class="boardnote">🌐 所有玩家共用、雲端保存，成績上榜就刪不掉囉</p>
   <div id="boardnamerow">顯示名稱：<input id="playername" maxlength="12"></div>
   <div id="boardwrap"><table id="boardtable"></table></div>
   <button id="boardclosebtn">關閉</button>
-  <button id="boardclearbtn" class="secondary">清空紀錄</button>
 </div>
 
 <div id="winscreen" class="screen hidden">

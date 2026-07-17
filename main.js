@@ -435,21 +435,19 @@ const DIFFICULTY = {
 let diffKey = 'normal';
 const diff = () => DIFFICULTY[diffKey];
 
-// ---------- 計分與排行榜（localStorage 前 10 名） ----------
+// ---------- 計分與全球排行榜（Vercel API + GitHub Gist 資料庫） ----------
 const DIFF_MULT = { easy: 1, normal: 1.5, hard: 2 };
-const BOARD_KEY = 'pvz3d_board';
+const BOARD_API = 'https://tower-skeleton-board.vercel.app/api/board';
+const BOARD_CACHE_KEY = 'pvz3d_board_cache'; // 只是離線時的顯示快取，真資料在雲端
 const NAME_KEY = 'pvz3d_name';
 let runScore = 0;
 let runId = null; // 一次 run（選難度→輸掉）的識別碼；null = 沒有進行中的 run
+let boardCache = (() => {
+  try { const b = JSON.parse(localStorage.getItem(BOARD_CACHE_KEY)); if (Array.isArray(b)) return b; } catch (e) { /* ignore */ }
+  return [];
+})();
 
 function getName() { return localStorage.getItem(NAME_KEY) || '無名英雄'; }
-function loadBoard() {
-  try { const b = JSON.parse(localStorage.getItem(BOARD_KEY)); if (Array.isArray(b)) return b; } catch (e) { /* ignore */ }
-  return [];
-}
-function saveBoard(b) {
-  try { localStorage.setItem(BOARD_KEY, JSON.stringify(b)); } catch (e) { /* 私密模式沒 localStorage */ }
-}
 function addScore(n) {
   runScore += Math.round(n);
   refreshLevelLabel();
@@ -457,32 +455,55 @@ function addScore(n) {
 function refreshLevelLabel() {
   ui.levellabel.textContent = `第 ${level} 關 · ${diff().label} · ⭐ ${runScore.toLocaleString()}`;
 }
-// 把目前這次 run 寫進排行榜（同一 run 重複呼叫會更新同一筆）
-function submitRun() {
-  if (!runId || runScore <= 0) return;
-  const board = loadBoard().filter(e => e.id !== runId);
-  board.push({ id: runId, name: getName(), score: runScore, level, diff: diffKey, date: new Date().toISOString().slice(0, 10) });
-  board.sort((a, b) => b.score - a.score);
-  saveBoard(board.slice(0, 10));
+function cacheBoard(entries) {
+  boardCache = entries || [];
+  try { localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify(boardCache)); } catch (e) { /* ignore */ }
 }
-function runRank() { // 目前 run 在榜上的名次（1-based），沒進榜回傳 null
-  const i = loadBoard().findIndex(e => e.id === runId);
-  return i >= 0 ? i + 1 : null;
+async function fetchBoard() {
+  const r = await fetch(BOARD_API, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  cacheBoard(data.entries);
+  return boardCache;
 }
-function renderBoard() {
-  const board = loadBoard();
-  const table = document.getElementById('boardtable');
-  if (!board.length) {
-    table.innerHTML = '<tr><td class="empty">還沒有紀錄 — 打一場就有了！</td></tr>';
-    return;
-  }
+// 把目前這次 run 上傳排行榜（同一 run 重複提交會更新同一筆）；回傳名次或 null
+async function submitRun() {
+  if (!runId || runScore <= 0) return null;
+  const r = await fetch(BOARD_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: String(runId), name: getName(), score: runScore, level, diff: diffKey }),
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  cacheBoard(data.entries);
+  return data.rank || null;
+}
+function boardRowsHtml(entries, myId) {
   const medal = ['🥇', '🥈', '🥉'];
-  table.innerHTML = '<tr><th>#</th><th>名稱</th><th>難度</th><th>關卡</th><th>分數</th><th>日期</th></tr>' +
-    board.map((e, i) =>
-      `<tr class="${e.id === runId ? 'me' : ''}"><td>${medal[i] || i + 1}</td><td>${escapeHtml(e.name)}</td>` +
+  return '<tr><th>#</th><th>名稱</th><th>難度</th><th>關卡</th><th>分數</th><th>日期</th></tr>' +
+    entries.map((e, i) =>
+      `<tr class="${e.id === myId ? 'me' : ''}"><td>${medal[i] || i + 1}</td><td>${escapeHtml(e.name)}</td>` +
       `<td>${DIFFICULTY[e.diff] ? DIFFICULTY[e.diff].label : e.diff}</td><td>${e.level}</td>` +
       `<td>${e.score.toLocaleString()}</td><td>${e.date}</td></tr>`
     ).join('');
+}
+async function renderBoard() {
+  const table = document.getElementById('boardtable');
+  table.innerHTML = '<tr><td class="empty">🌐 排行榜載入中…</td></tr>';
+  let entries, offline = false;
+  try {
+    entries = await fetchBoard();
+  } catch (e) {
+    entries = boardCache; // 離線 → 用上次快取
+    offline = true;
+  }
+  if (!entries.length) {
+    table.innerHTML = `<tr><td class="empty">${offline ? '連不上排行榜伺服器，晚點再試。' : '還沒有紀錄 — 打一場就有了！'}</td></tr>`;
+    return;
+  }
+  table.innerHTML = boardRowsHtml(entries, String(runId)) +
+    (offline ? '<tr><td class="empty" colspan="6">⚠️ 離線中，顯示的是上次抓到的榜單</td></tr>' : '');
 }
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -731,22 +752,17 @@ document.getElementById('playername').addEventListener('change', (e) => {
   e.target.value = name;
   try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* ignore */ }
 });
-document.getElementById('boardclearbtn').addEventListener('click', () => {
-  if (confirm('確定要清空排行榜紀錄嗎？此動作無法復原。')) {
-    saveBoard([]);
-    renderBoard();
-  }
-});
-
 function winLevel() {
   state = 'win';
   stopMusic();
   sfx.win();
   addScore(100 * level * DIFF_MULT[diffKey]); // 過關獎勵
-  submitRun();
-  const rank = runRank();
-  ui.wintext.textContent = `第 ${level} 關（${diff().label}）防守成功！骷髏一隻都沒進門。` +
-    `目前累積 ⭐ ${runScore.toLocaleString()} 分${rank ? `（排行榜第 ${rank} 名）` : ''}。下一關怪物會更多、更硬！`;
+  const base = `第 ${level} 關（${diff().label}）防守成功！骷髏一隻都沒進門。` +
+    `目前累積 ⭐ ${runScore.toLocaleString()} 分`;
+  ui.wintext.textContent = `${base}。下一關怪物會更多、更硬！`;
+  submitRun()
+    .then(rank => { if (state === 'win' && rank) ui.wintext.textContent = `${base}（🌐 全球第 ${rank} 名）。下一關怪物會更多、更硬！`; })
+    .catch(() => { /* 離線就先不顯示名次，分數已存在本機進度裡 */ });
   ui.win.classList.remove('hidden');
 }
 
@@ -754,12 +770,16 @@ function loseGame() {
   state = 'lose';
   stopMusic();
   sfx.lose();
-  submitRun();
-  const rank = runRank();
-  document.getElementById('losescore').textContent =
-    runScore > 0
-      ? `本次得分 ⭐ ${runScore.toLocaleString()}${rank ? `　🏆 排行榜第 ${rank} 名！` : '（未進前十）'}`
-      : '';
+  const el = document.getElementById('losescore');
+  const scoreText = `本次得分 ⭐ ${runScore.toLocaleString()}`;
+  if (runScore > 0) {
+    el.textContent = `${scoreText}　🌐 上傳排行榜中…`;
+    submitRun()
+      .then(rank => { el.textContent = `${scoreText}${rank ? `　🌐 全球第 ${rank} 名！` : '（未進前百）'}`; })
+      .catch(() => { el.textContent = `${scoreText}（離線中，這次成績沒能上傳）`; });
+  } else {
+    el.textContent = '';
+  }
   // run 結束：存檔分數歸零，「繼續」或「重新挑戰」都從新 run 開始
   runId = null;
   try { localStorage.setItem('pvz3d_save', JSON.stringify({ diff: diffKey, level })); } catch (e) { /* ignore */ }

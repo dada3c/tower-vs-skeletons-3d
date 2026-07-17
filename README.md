@@ -56,13 +56,23 @@ python3 -m http.server 8643
 每關怪物更多更強，結尾有「最後一波」總攻；過關延續同難度進下一關。
 進度自動存在瀏覽器 localStorage — 關掉重開可從主選單「▶ 繼續」接著打。
 
-## 排行榜與計分
+## 全球排行榜與計分
 
 - **擊殺得分**：怪物最大 HP ÷ 10 × 難度倍率（簡單 ×1／普通 ×1.5／困難 ×2）
 - **過關獎勵**：100 × 關卡數 × 難度倍率
 - 一次 run = 從選難度（或繼續）開始、到輸掉為止；分數跨關累積，中途回主選單再「繼續」也會接著算
-- 輸掉後結算寫入排行榜（本機 localStorage、只留前 10 名），敗北畫面直接顯示得分與名次
-- 主選單「🏆 排行榜」可看紀錄、改顯示名稱、清空紀錄；榜上綠色那筆是你最近的 run
+- 成績存**雲端資料庫**（所有玩家共用、無法從遊戲端清除）：
+  - 架構：遊戲（GitHub Pages）→ Vercel Serverless API（`server/api/board.js`）→ GitHub Gist（board.json，留前 100 名）
+  - API：`https://tower-skeleton-board.vercel.app/api/board`（GET 看榜／POST 交分數，有防灌水驗證與 CORS 白名單）
+  - 只有 Gist 擁有者本人能改資料；玩家端沒有任何刪除入口
+  - 離線時顯示上次快取的榜單、成績不會上傳
+- 主選單「🏆 排行榜」看全球前 10、改顯示名稱；榜上綠色那筆是你最近的 run
+
+### 排行榜維運（開發者）
+
+- 資料庫：`gh gist view aead1d989aff64d415be31e737fe6872 -f board.json`
+- 手動清榜／改資料：`gh api -X PATCH gists/aead1d989aff64d415be31e737fe6872 -f 'files[board.json][content]={"entries":[]}'`
+- API 部署：`cd server && npx vercel deploy --prod --yes`（環境變數 GH_TOKEN／GIST_ID 在 Vercel 專案 tower-skeleton-board）
 
 ## 技術
 
